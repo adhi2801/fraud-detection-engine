@@ -119,8 +119,11 @@ func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
 	ringSignal, _ := s.ringDetector.DetectRing(ctx, req.CardID, req.MerchantID)
 
 	// Get adaptive threshold
-	s.threshCalc.UpdateStats(ctx, req.CardID, req.AmountUSD)
+	// Judge this transaction against the card's history before it, then add it.
 	adaptiveThreshold := s.threshCalc.GetThreshold(ctx, req.CardID, req.AmountUSD)
+	if err := s.threshCalc.UpdateStats(ctx, req.CardID, req.AmountUSD); err != nil {
+		log.Printf("threshold stats for %s not updated: %v", req.CardID, err)
+	}
 
 	// ML score
 	mlScore, _ := s.scorer.Score(feats)

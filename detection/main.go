@@ -113,8 +113,11 @@ func main() {
 			fpStore.UpdateProfile(ctx, tx)
 
 			// Adaptive threshold
-			threshCalc.UpdateStats(ctx, tx.CardID, tx.AmountUSD)
+			// Judge this transaction against the card's history before it, then add it.
 			adaptiveThreshold := threshCalc.GetThreshold(ctx, tx.CardID, tx.AmountUSD)
+			if err := threshCalc.UpdateStats(ctx, tx.CardID, tx.AmountUSD); err != nil {
+				log.Printf("threshold stats for %s not updated: %v", tx.CardID, err)
+			}
 
 			// Graph fraud ring detection
 			ringDetector.RecordTransaction(ctx, tx.CardID, tx.MerchantID, tx.AmountUSD)

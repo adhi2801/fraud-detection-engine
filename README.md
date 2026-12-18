@@ -113,7 +113,18 @@ time per request in `latency_ms`. They were measured with the earlier version of
 ## Tests
 
 `pytest -q` checks which scorer is used, replays the 20 real held-out transactions, and checks input validation.
-CI also builds and vets the Go code.
+
+`go test -race ./...` tests the Go pipeline against an in-process Redis ([miniredis](https://github.com/alicebob/miniredis)),
+so it needs no services. CI runs both, plus `go vet` and `gofmt`.
+
+### Bugs the Go tests found and pin down
+
+| Bug | Effect | Fix | Test |
+|---|---|---|---|
+| `txn_count_1h` counted the whole sorted set, which was never pruned (each transaction also pushed its expiry back) | For an active card the "1-hour" count covered every transaction since the key was created, while `total_spend_1h` did use the hour: two features disagreed about the window | Prune entries older than an hour, then compute every feature from the same window | `TestWindowCountsOnlyTheLastHour`, `TestOldEntriesArePrunedForABusyCard` |
+| Windows were anchored on the wall clock and read up to `+inf` | Replaying or backfilling a stream gave wrong features, and an earlier event could see later ones | Anchor on the transaction's own timestamp; read only up to it (point-in-time) | `TestReplayIsPointInTime`, `TestEventTimeNotWallClock` |
+| Per-card spend stats were read, changed and written back without a lock | Concurrent transactions on one card lost updates | One atomic Lua script in Redis (Welford update); no retries, nothing lost | `TestConcurrentUpdatesAreNotLost` (64 writers) |
+| The transaction was added to the card's average before being compared with it | A spike diluted its own anomaly: 6x a card's normal looked like ~4x and got a laxer threshold | Judge against the history first, then update | `TestThresholdIsJudgedOnHistoryBeforeTheTransaction` |
 
 ## Tech stack
 
